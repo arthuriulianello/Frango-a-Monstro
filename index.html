@@ -498,6 +498,13 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--go);outline-off
 .srow .big{min-height:54px;font-size:17px;margin:0 0 5px}
 .story .ghost{min-height:48px}
 .doneBox .row{gap:8px}
+.ladder .x{width:auto;height:auto;border:0;box-shadow:none;background:none;border-radius:0;cursor:default}
+.grp{margin-top:16px;padding-top:14px;border-top:1.5px dashed var(--rule)}
+.grpinfo{margin:0;font-size:15px}
+.grpinfo b{font-family:var(--mono);letter-spacing:.04em}
+.grpinfo span{display:block;color:var(--mute);font-size:13px}
+.grpbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.grpbtns .ghost{flex:1 1 auto}
 </style>
 </head>
 <body>
@@ -579,6 +586,11 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--go);outline-off
         <ul class="lb" id="lb"></ul>
         <p class="small" id="lbhint" style="margin:10px 0 0"></p>
         <form class="nick" id="nickf"><input type="text" id="nick" maxlength="20" placeholder="Seu apelido no ranking" aria-label="Seu apelido no ranking"><button class="ghost" type="submit">Salvar</button></form>
+        <div class="grp" id="grp" hidden>
+          <p class="grpinfo" id="grpinfo"></p>
+          <form class="nick" id="grpf"><input type="text" id="grpin" maxlength="20" placeholder="Código do grupo" aria-label="Código do grupo" autocapitalize="characters" autocomplete="off"><button class="ghost" type="submit">Entrar</button></form>
+          <div class="grpbtns"><button class="ghost" type="button" id="grpshare">Convidar pro grupo</button><button class="ghost" type="button" id="grpsair" hidden>Sair do grupo</button></div>
+        </div>
       </div>
       <div class="card">
         <h2>Ranks</h2>
@@ -787,6 +799,13 @@ let days=lsGet(LS,{})||{};
 let sel=[],muted=lsGet(LS+".mute",false),nick=lsGet(LS+".nick","");
 let view=new Date();view=new Date(view.getFullYear(),view.getMonth(),1);
 let col=null,db=null,user=null,uid=null,loaded=false,lastUndo=null,toastT=null,lbTab="mes",players=[],names={},lastPub="",editKey=null,pubErr=false,lbErr=false;
+/* ranking online da versão web: servidor próprio no Firebase (Google). As duas chaves abaixo são públicas, não são senha. */
+const FB={apiKey:"",projectId:""};
+const FBU={auth:"https://identitytoolkit.googleapis.com",tok:"https://securetoken.googleapis.com",fs:"https://firestore.googleapis.com"};
+const FB_ON=!!(WEBAPP&&FB.apiKey&&FB.projectId),FBK="frangoFB.v1"; // FBK fica fora do backup de propósito
+const cleanG=v=>String(v||"").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g,"-").replace(/[^A-Z0-9-]/g,"").slice(0,20);
+let fbSess=lsGet(FBK,null),fbTok="",fbExp=0,fbTP=null,fbBusy=false,fbAgain=false,fbPubT=null,fbLast=0,grupo=cleanG(lsGet(LS+".grupo","GERAL"))||"GERAL";
+if(FB_ON&&fbSess&&fbSess.uid)uid=fbSess.uid;
 const LETRAS="ABCDEFGH";
 let rotina=cleanRot(lsGet(LS+".rotina",null))||"ABCDE".split("").map(l=>({l,g:[],ex:[]})),rotTs=+lsGet(LS+".rotts",0)||0,pick=null;
 
@@ -1192,6 +1211,7 @@ function renderLB(s){
     const me=p.uid===(uid||"eu"),rk=rankOf(p.xp),tp=radiant.indexOf(p.uid)+1;
     const nm=me?(nick||names[p.uid]||"Você"):(p.nick||names[p.uid]||"Atleta");
     return `<li class="${me?"me":""}"><span class="pos">${i+1}</span>${tp?spr(emblem(TOP,7,tp),"0 0 200 200",20,"E7_"+tp):spr(emblem(RANKS[rk.i],rk.i),"0 0 200 200",20,"E"+rk.i+"_0")}<span class="nm">${esc(nm)}${me&&nm!=="Você"?" (você)":""}<span>${tp?"Top Global #"+tp:esc(rk.label)}</span></span><span class="xp">${fmt(lbTab==="mes"?p.m:p.xp)} XP</span></li>`}).join("");
+  if(FB_ON){renderGrp();return}
   $("lbhint").textContent=pubErr?"Seu nome não conseguiu entrar no ranking: o app não deixou salvar. Avisa quem te mandou o link.":lbErr?"Não deu pra carregar o ranking dos outros agora.":!db?(INSTALADO?"No app instalado o ranking com amigos não funciona, porque ele depende do Claude.":"O ranking com amigos funciona quando você abre o app logado no Claude."):players.length<2?"Pra ver teus amigos aqui, compartilha o link do app com eles (botão Compartilhar no Claude). Cada um marca os próprios treinos.":"";
 }
 
@@ -1466,6 +1486,7 @@ function openSheet(k){
 let sEst=0;
 function closeSheet(){$("sheet").classList.remove("show");editKey=null}
 function publish(s){
+  if(FB_ON){clearTimeout(fbPubT);fbPubT=setTimeout(fbSync,700);return}
   if(!db||!uid||!loaded)return;
   const doc={uid,nick:nick||"",xp:s.xp,mxp:s.monthXp,mes:keyOf(new Date()).slice(0,7),lvl:s.lvl.L};
   const j=JSON.stringify(doc);if(j===lastPub)return;lastPub=j;
@@ -1648,6 +1669,62 @@ if(window.AndroidApp){
 
 muteIcon();renderRotina();render();showTab();
 
+/* ---------- ranking online (Firebase, sem biblioteca: só fetch) ---------- */
+async function fbAuth(){
+  let r;
+  if(fbSess&&fbSess.rt){
+    r=await fetch(FBU.tok+"/v1/token?key="+FB.apiKey,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(fbSess.rt)});
+    if(r.ok){const j=await r.json();fbSess={uid:j.user_id,rt:j.refresh_token};lsSet(FBK,fbSess);uid=fbSess.uid;fbTok=j.id_token;fbExp=Date.now()+(+j.expires_in||3600)*1000;return fbTok}
+    if(r.status!==400)throw new Error("auth "+r.status); // 400 = sessão perdida: cria outra
+  }
+  r=await fetch(FBU.auth+"/v1/accounts:signUp?key="+FB.apiKey,{method:"POST",headers:{"Content-Type":"application/json"},body:'{"returnSecureToken":true}'});
+  if(!r.ok)throw new Error("auth "+r.status);
+  const j=await r.json();fbSess={uid:j.localId,rt:j.refreshToken};lsSet(FBK,fbSess);uid=fbSess.uid;fbTok=j.idToken;fbExp=Date.now()+(+j.expiresIn||3600)*1000;return fbTok;
+}
+function fbToken(){if(fbTok&&Date.now()<fbExp-60000)return Promise.resolve(fbTok);return fbTP||(fbTP=fbAuth().finally(()=>{fbTP=null}))}
+const fbUrl=p=>FBU.fs+"/v1/projects/"+FB.projectId+"/databases/(default)/documents"+p;
+async function fbCall(url,opt){const t=await fbToken();const r=await fetch(url,{...opt,headers:{"Content-Type":"application/json",Authorization:"Bearer "+t}});if(!r.ok)throw new Error("fs "+r.status);return r.json()}
+const fbVal=f=>!f?"":f.integerValue!=null?+f.integerValue:f.doubleValue!=null?+f.doubleValue:f.stringValue!=null?f.stringValue:"";
+async function fbSync(){
+  if(!FB_ON)return;if(fbBusy){fbAgain=true;return}fbBusy=true;
+  try{
+    const s=calc();
+    if(!nick&&lsGet(FBK+".pub",false)){await fbCall(fbUrl("/players/"+uid),{method:"DELETE"});lsSet(FBK+".pub",false);lastPub=""}
+    if(nick){
+      const doc={nick,xp:s.xp,mxp:s.monthXp,mes:keyOf(new Date()).slice(0,7),lvl:s.lvl.L,g:grupo},j=JSON.stringify(doc);
+      if(j!==lastPub){await fbToken();const d={...doc,uid,ts:Date.now()},fields={};for(const k in d)fields[k]=typeof d[k]==="number"?{integerValue:String(Math.round(d[k]))}:{stringValue:String(d[k])};
+        try{await fbCall(fbUrl("/players/"+uid),{method:"PATCH",body:JSON.stringify({fields})});lastPub=j;pubErr=false;lsSet(FBK+".pub",true)}catch(e){pubErr=true;throw e}}
+    }
+    const r=await fbCall(fbUrl(":runQuery"),{method:"POST",body:JSON.stringify({structuredQuery:{from:[{collectionId:"players"}],where:{fieldFilter:{field:{fieldPath:"g"},op:"EQUAL",value:{stringValue:grupo}}},limit:500}})});
+    players=r.filter(x=>x&&x.document).map(x=>{const f=x.document.fields||{};return{uid:x.document.name.split("/").pop(),nick:String(fbVal(f.nick)).slice(0,20),xp:+fbVal(f.xp)||0,mxp:+fbVal(f.mxp)||0,mes:String(fbVal(f.mes))}})
+      .filter(p=>p.uid===uid?!!nick:!!p.nick);
+    fbLast=Date.now();lbErr=false;
+  }catch(e){lbErr=true}
+  fbBusy=false;render();
+  if(fbAgain){fbAgain=false;fbSync()}
+}
+function grpLink(){return location.origin+location.pathname+(grupo==="GERAL"?"":"?g="+encodeURIComponent(grupo))+"#ranking"}
+function setGrupo(g){g=cleanG(g)||"GERAL";if(g===grupo)return false;grupo=g;lsSet(LS+".grupo",grupo);players=[];lastPub="";fbLast=0;render();fbSync();return true}
+function renderGrp(){
+  $("grp").hidden=false;$("grpsair").hidden=grupo==="GERAL";
+  const n=players.length+(nick&&!players.some(p=>p.uid===uid)?1:0);
+  $("grpinfo").innerHTML=`Grupo <b>${esc(grupo)}</b> · ${n} ${n===1?"pessoa":"pessoas"}<span>${grupo==="GERAL"?"Todo mundo que usa o app. Cria um código pra disputar só com a tua galera ou a tua academia.":"Só quem entrou com esse código aparece aqui."}</span>`;
+  $("lbhint").textContent=!nick?"Escolhe um apelido aqui embaixo pra entrar no ranking. Sem apelido, teus treinos ficam só no teu celular.":pubErr?"Não deu pra mandar teu XP agora. Tenta de novo quando tiver internet.":lbErr?"Sem conexão com o ranking agora. Ele atualiza sozinho quando a internet voltar.":!fbLast?"Carregando o ranking…":players.length<2?"Por enquanto só tem você. Toca em Convidar e manda o link pra galera.":"";
+}
+if(FB_ON){
+  $("grpf").addEventListener("submit",e=>{e.preventDefault();const g=cleanG($("grpin").value);if(!g){toast("Digita um código, tipo ACADEMIA-FORCA");return}$("grpin").value="";$("grpin").blur();toast(setGrupo(g)?"Você entrou no grupo "+g:"Você já está no grupo "+g)});
+  $("grpsair").addEventListener("click",()=>{setGrupo("GERAL");toast("Você voltou pro grupo GERAL")});
+  $("grpshare").addEventListener("click",async()=>{const url=grpLink(),text=grupo==="GERAL"?"Bora treinar e ver quem sobe mais no ranking do Frango a Monstro 💪":"Entra no grupo "+grupo+" do Frango a Monstro e vem disputar o ranking comigo 💪";
+    try{if(navigator.share){await navigator.share({title:"Frango a Monstro",text,url});return}}catch(e){if(e&&e.name==="AbortError")return}
+    try{await navigator.clipboard.writeText(text+" "+url);toast("Link copiado! Cola no zap da galera")}catch(e){prompt("Copia o link:",url)}});
+  const qg=cleanG(new URLSearchParams(location.search).get("g"));
+  if(qg){const novo=setGrupo(qg);try{history.replaceState(null,"",location.pathname+"#ranking")}catch(e){}showTab();setTimeout(()=>toast((novo?"Você entrou no grupo ":"Você já está no grupo ")+qg+(nick?"":". Escolhe um apelido pra aparecer")),300)}
+  fbSync();
+  setInterval(()=>{if(!document.hidden&&location.hash==="#ranking"&&Date.now()-fbLast>45000)fbSync()},15000);
+  addEventListener("hashchange",()=>{if(location.hash==="#ranking"&&Date.now()-fbLast>15000)fbSync()});
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&Date.now()-fbLast>30000)fbSync()});
+  addEventListener("online",()=>fbSync());
+}
 async function loadNames(){
   if(!user)return;const ids=[uid,...players.map(p=>p.uid)].filter(id=>id&&!(id in names));if(!ids.length)return;
   try{const ps=await user.profiles(ids);for(const id of ids)names[id]=(ps&&ps[id]&&ps[id].name)||"";render()}catch(e){}

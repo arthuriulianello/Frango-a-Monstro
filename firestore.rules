@@ -1,0 +1,20 @@
+rules_version = '2';
+// Regras do banco do ranking (Firebase > Firestore > Regras). Cada pessoa só mexe na própria linha.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /players/{uid} {
+      allow read: if request.auth != null;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'nick', 'xp', 'mxp', 'mes', 'lvl', 'g', 'ts'])
+        && request.resource.data.uid == uid
+        && request.resource.data.nick is string && request.resource.data.nick.size() > 0 && request.resource.data.nick.size() <= 20
+        && request.resource.data.g is string && request.resource.data.g.size() > 0 && request.resource.data.g.size() <= 20
+        && request.resource.data.xp is int && request.resource.data.xp >= 0 && request.resource.data.xp <= 5000000
+        && request.resource.data.mxp is int && request.resource.data.mxp >= 0 && request.resource.data.mxp <= request.resource.data.xp
+        && request.resource.data.mes is string && request.resource.data.mes.size() == 7
+        && request.resource.data.lvl is int && request.resource.data.lvl >= 0 && request.resource.data.lvl <= 1000
+        && request.resource.data.ts is int;
+    }
+  }
+}

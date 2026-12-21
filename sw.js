@@ -1,5 +1,5 @@
 // Guarda o app no celular pra abrir sem internet. Troque a versão quando publicar mudanças.
-const V = "frango-v1";
+const V = "frango-v2";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icons/apple-touch-icon.png", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/favicon.png",
   "./fonts/bricolage.woff2", "./fonts/caveat.woff2", "./fonts/plexmono-400.woff2", "./fonts/plexmono-600.woff2"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES))); self.skipWaiting(); });
