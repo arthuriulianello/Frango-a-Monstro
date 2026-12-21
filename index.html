@@ -1630,27 +1630,30 @@ $("bkcopy").addEventListener("click",async()=>{
   catch(e){if(window.AndroidApp&&AndroidApp.copy(j)){toast("Código copiado!");return}toast("Não deu pra copiar")}
 });
 let bkPending=null;
-function bkImport(text){
+const BKLBL={bkimp:"Importar backup",bkpasteok:"Importar esse código"};
+function bkReset(){bkPending=null;for(const id in BKLBL){$(id).textContent=BKLBL[id];$(id).classList.remove("red")}}
+function bkImport(text,btn){
   let o=null;try{o=JSON.parse(String(text).trim())}catch(e){}
   if(!o||o.app!=="frango-a-monstro"||!o.dados||typeof o.dados!=="object"){toast("Esse arquivo não é um backup do Frango a Monstro");return}
   const keys=Object.keys(o.dados).filter(k=>k.indexOf(LS)===0&&typeof o.dados[k]==="string");
   if(!keys.length){toast("Backup vazio");return}
-  bkPending={keys,o};
-  $("bkimp").textContent="Toca de novo pra trocar teus dados pelos do backup ("+(o.treinos||0)+" treinos)";
-  $("bkimp").hidden=false;$("bkimp").classList.add("red");
-  toast("Confere e toca de novo pra confirmar");
+  btn=btn||"bkimp";bkReset();bkPending={keys,o,btn};
+  const b=$(btn);b.textContent="Toca de novo pra trocar teus dados pelos do backup ("+(o.treinos||0)+" treinos)";
+  b.hidden=false;b.classList.add("red");
+  toast("Confere e toca de novo no mesmo botão pra confirmar");
 }
 function bkApply(){
   const {keys,o}=bkPending;bkPending=null;
-  for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.indexOf(LS)===0&&k!==LS+".lembrete")localStorage.removeItem(k)}
+  for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.indexOf(LS)===0&&k!==LS+".lembrete"&&k!==LS+".grupo")localStorage.removeItem(k)}
   keys.forEach(k=>localStorage.setItem(k,o.dados[k]));
   lsSet(LS+".imported",keyOf(new Date()));
   location.reload();
 }
-$("bkimp").addEventListener("click",()=>{if(bkPending){bkApply();return}$("bkfile").click()});
-$("bkfile").addEventListener("change",e=>{const f=e.target.files&&e.target.files[0];e.target.value="";if(!f)return;f.text().then(bkImport)});
+$("bkimp").addEventListener("click",()=>{if(bkPending&&bkPending.btn==="bkimp"){bkApply();return}bkReset();$("bkfile").click()});
+$("bkfile").addEventListener("change",e=>{const f=e.target.files&&e.target.files[0];e.target.value="";if(!f)return;f.text().then(t=>bkImport(t,"bkimp"))});
 $("bkpaste").addEventListener("click",()=>{$("bkpastebox").hidden=!$("bkpastebox").hidden;if(!$("bkpastebox").hidden)$("bktxt").focus()});
-$("bkpasteok").addEventListener("click",()=>bkImport($("bktxt").value));
+$("bkpasteok").addEventListener("click",()=>{if(bkPending&&bkPending.btn==="bkpasteok"){bkApply();return}bkImport($("bktxt").value,"bkpasteok")});
+$("bktxt").addEventListener("input",()=>{if(bkPending)bkReset()});
 function lbRender(){
   const c=lsGet(LS+".lembrete",{on:false,h:"18:00"});
   $("lbon").textContent="Lembrete: "+(c.on?"ligado":"desligado");$("lbon").classList.toggle("red",false);
