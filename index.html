@@ -800,7 +800,7 @@ let sel=[],muted=lsGet(LS+".mute",false),nick=lsGet(LS+".nick","");
 let view=new Date();view=new Date(view.getFullYear(),view.getMonth(),1);
 let col=null,db=null,user=null,uid=null,loaded=false,lastUndo=null,toastT=null,lbTab="mes",players=[],names={},lastPub="",editKey=null,pubErr=false,lbErr=false;
 /* ranking online da versão web: servidor próprio no Firebase (Google). As duas chaves abaixo são públicas, não são senha. */
-const FB={apiKey:"",projectId:""};
+const FB={apiKey:"AIzaSyBnYTeHSSswVebeWXxi3VMhQBcjtFt6qqQ",projectId:"frango-a-monstro"};
 const FBU={auth:"https://identitytoolkit.googleapis.com",tok:"https://securetoken.googleapis.com",fs:"https://firestore.googleapis.com"};
 const FB_ON=!!(WEBAPP&&FB.apiKey&&FB.projectId),FBK="frangoFB.v1"; // FBK fica fora do backup de propósito
 const cleanG=v=>String(v||"").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g,"-").replace(/[^A-Z0-9-]/g,"").slice(0,20);
