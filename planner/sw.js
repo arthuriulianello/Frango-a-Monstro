@@ -1,5 +1,5 @@
 // Guarda o planner no celular pra abrir sem internet. Troque a versão quando publicar mudanças.
-const V = "planner-v2";
+const V = "planner-v3";
 const FILES = ["./", "./manifest.webmanifest", "./fonts/gabarito.woff2", "./fonts/atkinson-400.woff2", "./fonts/atkinson-700.woff2",
   "./icons/apple-touch-icon.png", "./icons/icon-192.png", "./icons/icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES))); self.skipWaiting(); });
